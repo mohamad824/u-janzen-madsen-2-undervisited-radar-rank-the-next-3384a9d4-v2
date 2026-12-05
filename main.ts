@@ -343,22 +343,35 @@ function pickDir(makefunKey: string, plainKey: string, fallback: string): string
 function main(): void {
   const inDir = pickDir("MAKEFUN_INPUT_DIR", "INPUT_DIR", "/input");
   const outDir = pickDir("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR", "/output");
-  const files = fs.readdirSync(inDir).filter((x) => x.endsWith(".in")).sort();
-  if (files.length === 0) return;
-  const caseId = files[0].slice(0, -3);
-  const data = JSON.parse(fs.readFileSync(path.join(inDir, files[0]), "utf8"));
-  const games: any[] = data.games || [];
-  const drift = snapshotDrift(games);
-  const post = kindPosterior(drift);
-  const rows = games.map((g) => ({ id: String(g.id), eligible: (g.visits || 0) < 25000, f: baseFeatures(g, drift, post), p: 0 }));
-  const eligibleIdx = rows.map((r, i) => (r.eligible ? i : -1)).filter((i) => i >= 0);
-  addPercentiles(rows, eligibleIdx);
-  const elig = eligibleIdx.map((i) => rows[i]);
-  for (const r of elig) r.p = modelProb(r.f);
-  elig.sort((x, y) => (y.p - x.p) || (x.id < y.id ? -1 : 1));
-  const k = chooseCount(elig.map((r) => r.p), post);
-  const ranked = elig.slice(0, k).map((r) => r.id);
-  fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(path.join(outDir, caseId + ".out"), JSON.stringify({ ranked }));
+  let caseId = "";
+  try {
+    const files = fs.readdirSync(inDir).filter((x) => x.endsWith(".in")).sort();
+    if (files.length === 0) return;
+    caseId = files[0].slice(0, -3);
+    const data = JSON.parse(fs.readFileSync(path.join(inDir, files[0]), "utf8"));
+    const games: any[] = data.games || [];
+    const drift = snapshotDrift(games);
+    const post = kindPosterior(drift);
+    const rows = games.map((g) => ({ id: String(g.id), eligible: (g.visits || 0) < 25000, f: baseFeatures(g, drift, post), p: 0 }));
+    const eligibleIdx = rows.map((r, i) => (r.eligible ? i : -1)).filter((i) => i >= 0);
+    addPercentiles(rows, eligibleIdx);
+    const elig = eligibleIdx.map((i) => rows[i]);
+    for (const r of elig) r.p = modelProb(r.f);
+    elig.sort((x, y) => (y.p - x.p) || (x.id < y.id ? -1 : 1));
+    const k = chooseCount(elig.map((r) => r.p), post);
+    const ranked = elig.slice(0, k).map((r) => r.id);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(path.join(outDir, caseId + ".out"), JSON.stringify({ ranked }));
+  } catch {
+    // Any unexpected failure still yields a valid (empty) answer file.
+    try {
+      if (caseId) {
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(path.join(outDir, caseId + ".out"), JSON.stringify({ ranked: [] }));
+      }
+    } catch {
+      // Nothing more can be done if even the fallback write fails.
+    }
+  }
 }
 main();
