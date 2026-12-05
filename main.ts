@@ -318,9 +318,12 @@ function run() {
   const games = Array.isArray(snap.games) ? snap.games : [];
   const ctx = snapshotContext(games);
   const rows = [];
+  const seenIds = new Set();
   for (const g of games) {
     if (!g || typeof g.id !== "string") continue;
     if ((Number(g.visits) || 0) >= 25000) continue;
+    if (seenIds.has(g.id)) continue;
+    seenIds.add(g.id);
     const f = gameFeatures(g, ctx);
     rows.push({ id: g.id, raw: predictRaw(f), z84: f[84] });
   }
@@ -333,7 +336,7 @@ function run() {
   });
   scored.sort((a, b) => b.p - a.p || (a.id < b.id ? -1 : 1));
   const k = chooseCount(scored.map((x) => x.p), ctx.post, 8000);
-  const ranked = scored.slice(0, k).map((x) => x.id);
+  const ranked = [...new Set(scored.slice(0, k).map((x) => x.id))];
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, id + ".out"), JSON.stringify({ ranked }));
 }
